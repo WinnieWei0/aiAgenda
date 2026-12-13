@@ -91,11 +91,11 @@
 
 <template name="person-editor">
   <view class="person-editor">
-    <view class="person-line">
+    <view class="person-line {{person.signupSlotId ? 'signup-person-line' : ''}}">
       <text class="person-label">{{label || '演讲者'}}</text>
       <block wx:if="{{person.signupSlotId}}">
         <button wx:if="{{!person.signupSlotHasValue}}" class="signup-empty-button" size="mini" disabled="{{!row.canEditPerson}}" data-slot-id="{{person.signupSlotId}}" data-scope="{{scope}}" data-section-index="{{sectionIndex}}" data-child-index="{{childIndex}}" data-person-field="{{personField}}" data-person-index="{{personIndex}}" bindtap="openRoleSignup">报名</button>
-        <button wx:else class="signup-person-name" size="mini" data-action="edit" data-slot-id="{{person.signupSlotId}}" bindtap="openRoleSignup">{{language === 'en' ? (person.displayNameEn || person.displayNameZh || person.rawName) : (person.displayNameZh || person.displayNameEn || person.rawName)}}</button>
+        <view wx:else class="signup-name-slot"><button class="signup-person-name" data-action="edit" data-slot-id="{{person.signupSlotId}}" bindtap="openRoleSignup"><text class="signup-person-text">{{language === 'en' ? (person.displayNameEn || person.displayNameZh || person.rawName) : (person.displayNameZh || person.displayNameEn || person.rawName)}}</text></button></view>
         <button wx:if="{{person.signupSlotHasValue}}" class="signup-clear-button" size="mini" disabled="{{!row.canEditPerson}}" data-slot-id="{{person.signupSlotId}}" data-scope="{{scope}}" data-section-index="{{sectionIndex}}" data-child-index="{{childIndex}}" data-person-field="{{personField}}" data-person-index="{{personIndex}}" bindtap="openRoleSignup">清空</button>
       </block>
       <block wx:else>
@@ -109,7 +109,7 @@
     <text wx:if="{{person.inputMode === 'select' && memberLoadError}}" class="member-status error">会员列表加载失败，请稍后重试</text>
     <text wx:if="{{person.inputMode === 'select' && !memberLoading && !memberLoadError && !memberLabels.length}}" class="member-status">暂无可选会员</text>
     <view wx:if="{{row.id !== 'openingIcebreaker' && row.id !== 'openingRemarks'}}" class="club-line"><text class="club-label">俱乐部</text><input class="club-input" disabled="{{true}}" value="{{language === 'en' ? person.clubEn : person.clubZh}}" placeholder="{{row.id === 'venueIntroduction' || row.id === 'signIn' ? '宾客' : '俱乐部'}}" data-scope="{{scope}}" data-section-index="{{sectionIndex}}" data-child-index="{{childIndex}}" data-person-field="{{personField}}" data-person-index="{{personIndex}}" data-field="{{language === 'en' ? 'clubEn' : 'clubZh'}}" bindinput="handlePersonInput" /></view>
-    <view wx:if="{{person.signupWechat}}" class="club-line role-wechat-line"><text class="club-label">微信号</text><text class="role-wechat-readonly">{{person.signupWechat}}</text><button class="role-wechat-copy" size="mini" data-wechat="{{person.signupWechat}}" bindtap="copyRoleWechat">复制</button></view>
+    <view wx:if="{{person.signupWechat}}" class="club-line role-wechat-line"><text class="club-label">微信号</text><text class="role-wechat-readonly">{{person.signupWechat}}</text><button class="role-wechat-copy" data-wechat="{{person.signupWechat}}" bindtap="copyRoleWechat"><text>复制</text></button></view>
   </view>
 </template>
 
