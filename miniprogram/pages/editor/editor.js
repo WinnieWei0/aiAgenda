@@ -31,6 +31,8 @@ Page({
     validationErrors: [],
     validationRemaining: 0,
     signupData: null,
+    roleContacts: {},
+    signupInitialWechat: '',
     signupModalVisible: false,
     signupSelectedSlot: null,
     signupPersonType: 'member',
@@ -58,13 +60,13 @@ Page({
     this.signupRequestVersion = 0;
     this.meetingRequestVersion = 0;
     await app.login();
-    if (!app.isAdmin()) {
-      wx.showToast({ title: '仅管理员可编辑接龙', icon: 'none' });
+    if (!app.isMeetingEditor()) {
+      wx.showToast({ title: '仅会议编辑者可编辑接龙', icon: 'none' });
       wx.redirectTo({ url: '/pages/parse/parse' });
       return;
     }
     const identityRole = app.globalData.identity && app.globalData.identity.role;
-    this.setData({ isAdmin: app.isAdmin(), memberAccess: ['member', 'admin', 'super_admin'].includes(identityRole) });
+    this.setData({ isAdmin: app.isMeetingEditor(), memberAccess: ['member', 'meeting_manager', 'admin', 'super_admin'].includes(identityRole) });
     await Promise.all([this.loadTemplate(), this.loadMembers(), this.loadPathways()]);
     await this.refreshMeetingSnapshot(options && options.id);
     this.pageReady = true;
@@ -92,7 +94,7 @@ Page({
     if (this.data.previewing) {
       this.setData({ previewing: false });
     }
-    const isAdmin = app.isAdmin();
+    const isAdmin = app.isMeetingEditor();
     if (isAdmin !== this.data.isAdmin) {
       this.setData({ isAdmin });
       this.setAgenda(this.data.agenda);
@@ -130,11 +132,17 @@ Page({
   async loadSignupData() {
     const requestVersion = ++this.signupRequestVersion;
     try {
-      const signupData = await meetingService.signup('get');
+      const [signupData, privateData] = await Promise.all([
+        meetingService.signup('get'),
+        meetingService.signup('getEditorContacts').catch((error) => {
+          if (error.code !== 'UNKNOWN_ACTION' && !/不支持的报名操作/.test(error.message || '')) cloud.showError(error);
+          return { contacts: {} };
+        })
+      ]);
       if (this.destroyed || requestVersion !== this.signupRequestVersion) return;
       const sourceAgenda = signupData.agenda || this.data.agenda;
       const agenda = this.reconcileAgendaWithSignupData(sourceAgenda, signupData);
-      this.setData({ signupData });
+      this.setData({ signupData, roleContacts: privateData.contacts || {} });
       if (!this.destroyed && requestVersion === this.signupRequestVersion) this.setAgenda(agenda);
     } catch (error) {
       if (this.destroyed || requestVersion !== this.signupRequestVersion) return;
@@ -255,7 +263,7 @@ Page({
     const preparation = agenda.sections.find((section) => section.id === 'preparation');
     const mmMemberIndex = preparation && preparation.row && preparation.row.person ? preparation.row.person.memberIndex : -1;
     const meetingGroupQr = agenda.assets && agenda.assets.meetingGroupQr || '';
-    app.setCurrentAgenda(agenda);
+    app.setCurrentAgenda(agendaUtil.normalizeAgenda(agenda, this.data.template));
     this.setData({ agenda, mmMemberIndex, meetingGroupQrCustom: Boolean(meetingGroupQr), meetingGroupQrPreviewSrc: this.qrPreviewFileID === meetingGroupQr ? this.data.meetingGroupQrPreviewSrc : '', addModuleOptions, addModuleLabels: addModuleOptions.map((item) => item.label) });
     if (meetingGroupQr && this.qrPreviewFileID !== meetingGroupQr) this.loadMeetingGroupQrPreview(meetingGroupQr);
   },
@@ -275,6 +283,10 @@ Page({
       person.signupSlotOccupied = Boolean(slot && slot.occupied);
       person.signupSlotSignupId = slot && slot.signupId || '';
       person.signupSlotLabel = slot && slot.label || '';
+      const slotName = slot && slot.person && (slot.person.rawName || slot.person.displayNameZh || '');
+      const personName = person.rawName || person.displayNameZh || '';
+      person.signupWechat = slot && slot.occupied && slotName && slotName === personName
+        ? this.data.roleContacts[slotId] || '' : '';
       person.signupSlotHasValue = person.signupSlotOccupied || Boolean(person.rawName || person.memberId || person.displayNameZh || person.displayNameEn);
     };
     const decorateRow = (row) => {
@@ -340,6 +352,21 @@ Page({
           row.positionAfterLabel = previous ? previous.displayTitle : section.displayTitle;
         }
       });
+    });
+  },
+
+  /**
+   * 方法是什么：复制角色报名者的微信号。
+   * 方法作用：将编辑页私有联系方式写入剪贴板并提示复制结果。
+   * 为什么添加：会议编辑者需要直接联系已报名的友会成员和宾客。
+   */
+  copyRoleWechat(event) {
+    const wechat = String(event.currentTarget.dataset.wechat || '').trim();
+    if (!wechat) return;
+    wx.setClipboardData({
+      data: wechat,
+      success: () => wx.showToast({ title: '微信号已复制', icon: 'success' }),
+      fail: (error) => cloud.showError(error)
     });
   },
 
@@ -464,6 +491,11 @@ Page({
     if (!hasPerson || !this.canEditRow(this.getRowTarget(agenda, dataset), 'person')) return;
     const slotId = this.getPersonSignupSlotId(agenda, dataset);
     if (slotId && agenda.signupPublicId && !(await this.confirmAndCancelSlots([slotId], '该人员已有报名，清空后将取消报名。确认继续吗？'))) return;
+    if (slotId) {
+      const roleContacts = Object.assign({}, this.data.roleContacts);
+      delete roleContacts[slotId];
+      this.setData({ roleContacts });
+    }
     const empty = agendaUtil.createPerson({});
     if (dataset.personField === 'speaker' || dataset.personField === 'evaluator') {
       const row = this.getRowTarget(agenda, dataset);
@@ -757,6 +789,7 @@ Page({
         signupMemberIndex: memberIndex,
         signupName: '',
         signupClub: '',
+        signupInitialWechat: this.data.roleContacts[slot.id] || '',
         signupEditingSlotId: editing && slot.signupId ? slot.id : ''
       });
     } catch (error) {
@@ -777,12 +810,14 @@ Page({
     this.setData({ signupSubmitting: true });
     try {
       const agenda = this.applyLocalSignup(this.data.agenda, slot, detail);
+      const roleContacts = Object.assign({}, this.data.roleContacts);
+      roleContacts[slot.id] = detail.personType === 'member' ? '' : String(detail.wechat || '').trim();
       const signupData = Object.assign({}, this.data.signupData || {}, {
         slots: (this.data.signupData && this.data.signupData.slots || []).map((item) => item.id === slot.id ? Object.assign({}, item, { occupied: true, preset: true, signupId: '', person: this.personFromSignupDetail(detail) }) : item)
       });
       agenda.signupSlots = signupData.slots;
+      this.setData({ signupData, roleContacts, signupModalVisible: false, signupSelectedSlot: null, signupEditingSlotId: '', signupSubmitting: false });
       this.setAgenda(agenda);
-      this.setData({ signupData, signupModalVisible: false, signupSelectedSlot: null, signupEditingSlotId: '', signupSubmitting: false });
     } catch (error) {
       this.setData({ signupSubmitting: false });
       cloud.showError(error);
@@ -1163,7 +1198,7 @@ Page({
     }
     try {
       if (this.qrUploadPromise && !await this.qrUploadPromise) return null;
-      const data = await meetingService.save(this.data.agenda);
+      const data = await meetingService.save(this.data.agenda, { roleContacts: this.data.roleContacts });
       const savedAgenda = data.agenda;
       if (!savedAgenda || !savedAgenda._id) throw new Error('保存未返回议程，请重试');
       this.signupRequestVersion += 1;
@@ -1234,7 +1269,7 @@ Page({
       if (!res.confirm) return;
       try {
         const data = await meetingService.signup('reset');
-        this.setData({ signupData: null, agendaGenerated: false });
+        this.setData({ signupData: null, roleContacts: {}, agendaGenerated: false });
         this.setAgenda(data.agenda);
         cloud.showSuccess('会议已重置');
       } catch (error) { cloud.showError(error); }

@@ -109,10 +109,11 @@
     <text wx:if="{{person.inputMode === 'select' && memberLoadError}}" class="member-status error">会员列表加载失败，请稍后重试</text>
     <text wx:if="{{person.inputMode === 'select' && !memberLoading && !memberLoadError && !memberLabels.length}}" class="member-status">暂无可选会员</text>
     <view wx:if="{{row.id !== 'openingIcebreaker' && row.id !== 'openingRemarks'}}" class="club-line"><text class="club-label">俱乐部</text><input class="club-input" disabled="{{true}}" value="{{language === 'en' ? person.clubEn : person.clubZh}}" placeholder="{{row.id === 'venueIntroduction' || row.id === 'signIn' ? '宾客' : '俱乐部'}}" data-scope="{{scope}}" data-section-index="{{sectionIndex}}" data-child-index="{{childIndex}}" data-person-field="{{personField}}" data-person-index="{{personIndex}}" data-field="{{language === 'en' ? 'clubEn' : 'clubZh'}}" bindinput="handlePersonInput" /></view>
+    <view wx:if="{{person.signupWechat}}" class="club-line role-wechat-line"><text class="club-label">微信号</text><text class="role-wechat-readonly">{{person.signupWechat}}</text><button class="role-wechat-copy" size="mini" data-wechat="{{person.signupWechat}}" bindtap="copyRoleWechat">复制</button></view>
   </view>
 </template>
 
 <member-selector visible="{{memberSelectorVisible}}" members="{{memberOptions}}" selected-id="{{memberSelectorSelectedId}}" bindcancel="closeMemberSelector" bindconfirm="confirmMemberSelector" />
 <pathway-selector visible="{{pathwaySelectorVisible}}" pathways="{{pathwayOptions}}" selected-code="{{pathwaySelectorSelectedCode}}" bindcancel="closePathwaySelector" bindconfirm="confirmPathwaySelector" />
 
-  <role-signup-modal visible="{{signupModalVisible}}" role-slot="{{signupSelectedSlot}}" members="{{memberOptions}}" language="{{agenda.meetingInfo.language}}" submitting="{{signupSubmitting}}" member-access="{{memberAccess}}" bindcancel="closeSignupModal" bindconfirm="submitRoleSignup" />
+  <role-signup-modal visible="{{signupModalVisible}}" role-slot="{{signupSelectedSlot}}" members="{{memberOptions}}" language="{{agenda.meetingInfo.language}}" initial-wechat="{{signupInitialWechat}}" submitting="{{signupSubmitting}}" member-access="{{memberAccess}}" bindcancel="closeSignupModal" bindconfirm="submitRoleSignup" />

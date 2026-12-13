@@ -6,6 +6,7 @@ Component({
     roleSlot: { type: Object, value: null },
     members: { type: Array, value: [] },
     language: { type: String, value: 'zh' },
+    initialWechat: { type: String, value: '' },
     submitting: { type: Boolean, value: false }
     ,memberAccess: { type: Boolean, value: false }
   },
@@ -19,10 +20,11 @@ Component({
     memberLabel: '',
     name: '',
     club: '',
+    wechat: '',
     keyboardHeight: 0
   },
   observers: {
-    'visible,roleSlot,members': function sync(visible, slot, members) {
+    'visible,roleSlot,members,initialWechat': function sync(visible, slot, members, initialWechat) {
       if (!visible) {
         this.setData({ keyboardHeight: 0 });
         return;
@@ -31,15 +33,19 @@ Component({
       const person = slot && slot.person || {};
       const member = (members || []).map(memberSearch.unwrapMember).find((item) => item && item._id === person.memberId);
       const visibleAllowed = allowed.filter((type) => type !== 'member' || this.properties.memberAccess);
+      const existingType = person.memberId ? 'member' : person.rawName || person.displayNameZh
+        ? person.clubZh === '宾客' || person.clubEn === 'Guest' ? 'guest' : 'club'
+        : '';
       this.setData({
-        personType: visibleAllowed[0] || 'guest',
+        personType: visibleAllowed.includes(existingType) ? existingType : visibleAllowed[0] || 'guest',
         allowMember: visibleAllowed.includes('member'),
         allowClub: allowed.includes('club'),
         allowGuest: allowed.includes('guest'),
         memberId: member && member._id || '',
         memberLabel: member && (member.nameZh || member.nameEn || member.nickName) || '',
         name: person.rawName || person.displayNameZh || person.displayNameEn || '',
-        club: person.clubZh || person.clubEn || ''
+        club: person.clubZh || person.clubEn || '',
+        wechat: initialWechat || ''
       });
     }
   },
@@ -69,6 +75,7 @@ Component({
     },
     inputName(event) { this.setData({ name: event.detail.value }); },
     inputClub(event) { this.setData({ club: event.detail.value }); },
+    inputWechat(event) { this.setData({ wechat: event.detail.value }); },
     confirm() {
       if (this.data.personType === 'member' && !this.data.memberId) {
         wx.showToast({ title: this.properties.language === 'en' ? 'Select a member' : '请选择会员', icon: 'none' });
@@ -78,7 +85,7 @@ Component({
         wx.showToast({ title: this.properties.language === 'en' ? 'Enter a name' : '请输入姓名', icon: 'none' });
         return;
       }
-      this.triggerEvent('confirm', { personType: this.data.personType, memberId: this.data.memberId, name: this.data.name, club: this.data.club });
+      this.triggerEvent('confirm', { personType: this.data.personType, memberId: this.data.memberId, name: this.data.name, club: this.data.club, wechat: this.data.personType === 'member' ? '' : this.data.wechat });
     }
   }
 });

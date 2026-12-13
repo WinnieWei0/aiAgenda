@@ -1,14 +1,26 @@
 <view class="template-editor" wx:if="{{!loading}}">
   <view class="editor-band">
-    <view class="band-title">会议信息</view>
-    <label class="field"><text>地址</text><textarea value="{{template.locales.zh.fixedContent.venue}}" data-group="fixedContent" data-field="venue" bindinput="handleTemplateInput" /></label>
-    <label class="field"><text>入会费用</text><textarea value="{{template.locales.zh.fixedContent.fees}}" data-group="fixedContent" data-field="fees" bindinput="handleTemplateInput" /></label>
-    <label class="field"><text>参会费用</text><textarea value="{{template.attendanceFee}}" bindinput="handleAttendanceFeeInput" /></label>
+    <view class="band-title">议程页眉</view>
+    <label class="field"><text>俱乐部主标题</text><input value="{{template.locales.zh.fixedContent.clubTitle}}" data-group="fixedContent" data-field="clubTitle" bindinput="handleTemplateInput" /></label>
+    <view class="field"><text>俱乐部编号与分区信息</text><textarea maxlength="-1" style="height: {{textareaHeights.charter}}rpx" value="{{template.locales.zh.fixedContent.charter}}" data-group="fixedContent" data-field="charter" bindinput="handleTemplateInput" /><view class="textarea-resize" data-field="charter" catchtouchstart="startTextareaResize" catchtouchmove="moveTextareaResize" catchtouchend="endTextareaResize">↕ 拖动调整高度</view></view>
+    <view class="field"><text>会议时间</text><textarea maxlength="-1" style="height: {{textareaHeights.meetingTime}}rpx" value="{{template.locales.zh.fixedContent.meetingTime}}" data-group="fixedContent" data-field="meetingTime" bindinput="handleTemplateInput" /><view class="textarea-resize" data-field="meetingTime" catchtouchstart="startTextareaResize" catchtouchmove="moveTextareaResize" catchtouchend="endTextareaResize">↕ 拖动调整高度</view></view>
+    <view class="field"><text>地址</text><textarea maxlength="-1" style="height: {{textareaHeights.venue}}rpx" value="{{template.locales.zh.fixedContent.venue}}" data-group="fixedContent" data-field="venue" bindinput="handleTemplateInput" /><view class="textarea-resize" data-field="venue" catchtouchstart="startTextareaResize" catchtouchmove="moveTextareaResize" catchtouchend="endTextareaResize">↕ 拖动调整高度</view></view>
+    <view class="field"><text>入会费用</text><textarea maxlength="-1" style="height: {{textareaHeights.fees}}rpx" value="{{template.locales.zh.fixedContent.fees}}" data-group="fixedContent" data-field="fees" bindinput="handleTemplateInput" /><view class="textarea-resize" data-field="fees" catchtouchstart="startTextareaResize" catchtouchmove="moveTextareaResize" catchtouchend="endTextareaResize">↕ 拖动调整高度</view></view>
+    <view class="field"><text>禁忌话题</text><textarea maxlength="-1" style="height: {{textareaHeights.tabooTopics}}rpx" value="{{template.locales.zh.fixedContent.tabooTopics}}" data-group="fixedContent" data-field="tabooTopics" bindinput="handleTemplateInput" /><view class="textarea-resize" data-field="tabooTopics" catchtouchstart="startTextareaResize" catchtouchmove="moveTextareaResize" catchtouchend="endTextareaResize">↕ 拖动调整高度</view></view>
+    <view class="field"><text>使命介绍（英文）</text><textarea maxlength="-1" style="height: {{textareaHeights.missionEn}}rpx" value="{{template.locales.zh.fixedContent.missionEn}}" data-group="fixedContent" data-field="missionEn" bindinput="handleTemplateInput" /><view class="textarea-resize" data-field="missionEn" catchtouchstart="startTextareaResize" catchtouchmove="moveTextareaResize" catchtouchend="endTextareaResize">↕ 拖动调整高度</view></view>
+    <view class="field"><text>使命介绍（中文）</text><textarea maxlength="-1" style="height: {{textareaHeights.missionZh}}rpx" value="{{template.locales.zh.fixedContent.missionZh}}" data-group="fixedContent" data-field="missionZh" bindinput="handleTemplateInput" /><view class="textarea-resize" data-field="missionZh" catchtouchstart="startTextareaResize" catchtouchmove="moveTextareaResize" catchtouchend="endTextareaResize">↕ 拖动调整高度</view></view>
+    <view class="field"><text>参会费用</text><textarea maxlength="-1" style="height: {{textareaHeights.attendanceFee}}rpx" value="{{template.attendanceFee}}" bindinput="handleAttendanceFeeInput" /><view class="textarea-resize" data-field="attendanceFee" catchtouchstart="startTextareaResize" catchtouchmove="moveTextareaResize" catchtouchend="endTextareaResize">↕ 拖动调整高度</view></view>
   </view>
 
   <view class="editor-band section-divider">
-    <view class="band-title">二维码</view>
+    <view class="band-title">模板图片</view>
+    <view class="asset-item logo-asset"><button class="upload-button icon-button" data-field="logo" bindtap="replaceAsset"><image class="button-icon" src="/images/icons/upload.png" mode="aspectFit" />上传 Logo</button><image wx:if="{{logoPreviewSrc}}" class="asset-preview" src="{{logoPreviewSrc}}" mode="aspectFit" /></view>
     <view class="asset-actions"><view class="asset-item"><button class="upload-button icon-button" data-field="officialQr" bindtap="replaceAsset"><image class="button-icon" src="/images/icons/upload.png" mode="aspectFit" />上传公众号二维码</button><image wx:if="{{template.assets.officialQr}}" class="asset-preview" src="{{template.assets.officialQr}}" mode="aspectFit" /></view><view class="asset-item"><button class="upload-button icon-button" data-field="membershipQr" bindtap="replaceAsset"><image class="button-icon" src="/images/icons/upload.png" mode="aspectFit" />上传会员副会长二维码</button><image wx:if="{{template.assets.membershipQr}}" class="asset-preview" src="{{template.assets.membershipQr}}" mode="aspectFit" /></view></view>
+  </view>
+
+  <view class="editor-band section-divider">
+    <view class="band-title">双语成就</view>
+    <view class="field"><textarea maxlength="-1" style="height: {{textareaHeights.achievements}}rpx" value="{{textFields.achievements}}" data-key="achievements" bindinput="handleTextListInput" /><view class="textarea-resize" data-field="achievements" catchtouchstart="startTextareaResize" catchtouchmove="moveTextareaResize" catchtouchend="endTextareaResize">↕ 拖动调整高度</view></view>
   </view>
 
   <view class="editor-band section-divider">

@@ -12,7 +12,7 @@ Page({
     const app = getApp();
     await app.login();
     const identity = app.globalData.identity || {};
-    this.setData({ memberAccess: ['member', 'admin', 'super_admin'].includes(identity.role) });
+    this.setData({ memberAccess: ['member', 'meeting_manager', 'admin', 'super_admin'].includes(identity.role) });
     this.initialLoadStarted = true;
     this.requestVersion = 0;
     this.load();
@@ -112,7 +112,7 @@ Page({
   async submitSignup(event) {
     if (this.data.submitting) return;
     const detail = event.detail || {};
-    const payload = { action: 'signup', slotId: this.data.selectedSlot && this.data.selectedSlot.id || '', personType: detail.personType, memberId: detail.memberId || '', name: detail.name || '', club: detail.club || '', signupVersion: this.data.data && this.data.data.signupVersion };
+    const payload = { action: 'signup', slotId: this.data.selectedSlot && this.data.selectedSlot.id || '', personType: detail.personType, memberId: detail.memberId || '', name: detail.name || '', club: detail.club || '', wechat: detail.wechat || '', signupVersion: this.data.data && this.data.data.signupVersion };
     this.setData({ submitting: true });
     try {
       const data = await meetingService.signup('signup', payload);

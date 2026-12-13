@@ -6,3 +6,4 @@
 .signup-types button.active { color: #fff; background: #772432; }
 .signup-member-picker, .signup-modal input { box-sizing: border-box; width: 80%; min-height: 82rpx; margin: 0 auto 24rpx; padding: 14rpx 18rpx; border: 1rpx solid #c6d0d6; border-radius: 10rpx; background: #fff; text-align: center; font-size: 30rpx; }
 .signup-modal-submit { display: block; box-sizing: border-box; width: 80%; min-height: 82rpx; margin: 0 auto; color: #fff; border: 0; border-radius: 10rpx; background: #004165; font-size: 32rpx; font-weight: 700; }
+.signup-wechat-hint { display: block; width: 80%; margin: -12rpx auto 24rpx; color: #667085; font-size: 22rpx; line-height: 32rpx; }

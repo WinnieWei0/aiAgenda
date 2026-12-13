@@ -16,9 +16,9 @@ function query(action, extra) {
  * 方法作用：统一接龙解析后的空议程保存和编辑器保存。
  * 为什么添加：编辑与报名必须围绕同一个会议聚合更新。
  */
-function save(agenda) {
+function save(agenda, extra) {
   const app = getApp();
-  return cloud.callCloud('saveAgenda', Object.assign({ agenda }, app.getClubPayload ? app.getClubPayload() : {}));
+  return cloud.callCloud('saveAgenda', Object.assign({ agenda }, app.getClubPayload ? app.getClubPayload() : {}, extra || {}));
 }
 
 /**

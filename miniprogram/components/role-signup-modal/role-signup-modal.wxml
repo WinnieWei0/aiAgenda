@@ -9,6 +9,7 @@
     <button wx:if="{{personType === 'member'}}" class="signup-member-picker" disabled="{{submitting}}" bindtap="openMemberSelector">{{memberLabel || (language === 'en' ? 'Select a member' : '请选择会员')}}</button>
     <input wx:else adjust-position="{{false}}" cursor-spacing="24" disabled="{{submitting}}" value="{{name}}" placeholder="{{language === 'en' ? 'Name' : '姓名'}}" bindinput="inputName" />
     <input wx:if="{{personType === 'club'}}" adjust-position="{{false}}" cursor-spacing="24" disabled="{{submitting}}" value="{{club}}" placeholder="{{language === 'en' ? 'Club' : '俱乐部'}}" bindinput="inputClub" />
+    <block wx:if="{{personType === 'club' || personType === 'guest'}}"><input adjust-position="{{false}}" cursor-spacing="24" disabled="{{submitting}}" value="{{wechat}}" maxlength="80" placeholder="{{language === 'en' ? 'WeChat ID (optional)' : '微信号（选填）'}}" bindinput="inputWechat" /><text class="signup-wechat-hint">{{language === 'en' ? 'Only used by the MM to send role guidance.' : '仅用于MM联系发送角色指引。'}}</text></block>
     <button class="signup-modal-submit" disabled="{{submitting}}" bindtap="confirm">{{submitting ? (language === 'en' ? 'Signing up...' : '报名中...') : (language === 'en' ? 'Confirm sign-up' : '确认报名')}}</button>
   </view>
 </view>

@@ -96,10 +96,39 @@ function buildSaveState(existing, submitted, template, context) {
     agenda = buildAgendaPayload(agenda, template);
   }
   const signupSlots = common.signup.mergeSlots(currentSlots, agenda);
+  const submittedSlotById = new Map((submittedSlots || []).map((slot) => [slot.id, slot]));
+  const replacedSignupIds = new Set(versionReconciled ? [] : currentSlots.filter((slot) => {
+    const submittedSlot = submittedSlotById.get(slot.id);
+    return slot.signupId && submittedSlot && submittedSlot.preset && submittedSlot.occupied && !submittedSlot.signupId;
+  }).map((slot) => slot.id));
+  if (replacedSignupIds.size) {
+    signupSlots.forEach((slot) => {
+      if (!replacedSignupIds.has(slot.id)) return;
+      const submittedSlot = submittedSlotById.get(slot.id);
+      slot.person = submittedSlot.person;
+      slot.occupied = true;
+      slot.preset = true;
+      delete slot.signupId;
+      delete slot.signupOpenid;
+    });
+  }
   const signupSlotIds = new Set(signupSlots.map((slot) => slot.id));
   const signups = existing && Array.isArray(existing.signups)
-    ? existing.signups.filter((item) => !item.slotId || signupSlotIds.has(item.slotId))
+    ? existing.signups.filter((item) => !item.slotId || signupSlotIds.has(item.slotId) && !replacedSignupIds.has(item.slotId))
     : [];
+  const submittedContacts = options.roleContacts || {};
+  const previousContacts = existing && existing.roleContacts || {};
+  const roleContacts = {};
+  signupSlots.forEach((slot) => {
+    if (!slot.preset || !slot.occupied || !slot.person) return;
+    const name = slot.person.rawName || slot.person.displayNameZh || '';
+    const submittedSlot = submittedSlotById.get(slot.id);
+    const submittedName = submittedSlot && submittedSlot.person && (submittedSlot.person.rawName || submittedSlot.person.displayNameZh || '');
+    const requested = !versionReconciled && submittedName === name && Object.prototype.hasOwnProperty.call(submittedContacts, slot.id)
+      ? String(submittedContacts[slot.id] || '').trim()
+      : previousContacts[slot.id] && previousContacts[slot.id].name === name ? previousContacts[slot.id].wechat : '';
+    if (requested) roleContacts[slot.id] = { name, wechat: requested.slice(0, 80) };
+  });
   const payload = {
     clubId: options.clubId,
     ownerOpenid: existing && existing.ownerOpenid || options.openid || '',
@@ -108,6 +137,7 @@ function buildSaveState(existing, submitted, template, context) {
     signupPublicId: common.CURRENT_AGENDA_ID,
     signupSlots,
     signups,
+    roleContacts,
     signupVersion: actualVersion,
     updatedAt: options.updatedAt
   };
@@ -130,7 +160,7 @@ async function main(event) {
     common.initCloud();
     common.setRequestContext(event);
     const openid = common.getOpenid();
-    await common.requireAdmin(openid);
+    await common.requireMeetingEditor(openid);
     const submitted = event && event.agenda ? event.agenda : null;
     if (!submitted) {
       return common.fail('EMPTY_AGENDA', '缺少议程数据');
@@ -141,7 +171,7 @@ async function main(event) {
     const existing = existingResult.data && existingResult.data[0] || null;
     const now = new Date();
     const template = await common.getAgendaTemplate();
-    const context = { clubId: common.config.getConfig().clubId, openid, updatedAt: now.toISOString() };
+    const context = { clubId: common.config.getConfig().clubId, openid, updatedAt: now.toISOString(), roleContacts: event.roleContacts };
     let state;
     if (existing) {
       state = await db.runTransaction(async (transaction) => {

@@ -6,7 +6,7 @@ const cloud = require('../cloudfunctions/seedWorkbookData/node_modules/wx-server
  * 为什么添加：权限属于数据配置，代码不应包含真实身份信息。
  */
 function roleForName(role) {
-  return ['super_admin', 'admin', 'member'].includes(role) ? role : 'member';
+  return ['super_admin', 'admin', 'meeting_manager', 'member'].includes(role) ? role : 'member';
 }
 
 async function run(superAdminOpenid) {

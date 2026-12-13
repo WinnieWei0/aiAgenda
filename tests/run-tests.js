@@ -353,6 +353,9 @@ function testSignupProfiles() {
   assert.strictEqual(signupService.profileFromEvent({ personType: 'member' }, member).memberId, 'member-1');
   assert.strictEqual(signupService.profileFromEvent({ personType: 'club', name: '友会甲', club: '友会俱乐部' }).club, '友会俱乐部');
   assert.strictEqual(signupService.profileFromEvent({ personType: 'guest', name: '宾客甲' }).club, '宾客');
+  assert.strictEqual(signupService.profileFromEvent({ personType: 'club', name: '友会甲', club: '友会俱乐部', wechat: ' wx_friend ' }).wechat, 'wx_friend');
+  assert.strictEqual(signupService.profileFromEvent({ personType: 'guest', name: '宾客甲', wechat: 'wx_guest' }).wechat, 'wx_guest');
+  assert.strictEqual(signupService.profileFromEvent({ personType: 'member', wechat: 'ignored' }, member).wechat, undefined);
   const guest = signupService.profileFromEvent({ personType: 'guest', name: '宾客甲' });
   assert.strictEqual(guest.clubEn, 'Guest');
   assert.strictEqual(signupModel.personFromProfile(guest).clubEn, 'Guest');
@@ -361,8 +364,41 @@ function testSignupProfiles() {
   assert.strictEqual(common.agendaModel.createPerson(legacyGuest).clubEn, 'Guest');
   assert.strictEqual(pdfRenderer.getRowClub({ person: common.agendaModel.createPerson(legacyGuest) }, 'en'), 'Guest');
   assert.throws(() => signupService.profileFromEvent({ personType: 'club', name: '无俱乐部' }), /姓名和俱乐部/);
+  assert.throws(() => signupService.profileFromEvent({ personType: 'guest', name: '宾客甲', wechat: 'x'.repeat(81) }), /80/);
   assert.strictEqual(signupService.canCreateSession({ ownerOpenid: 'owner' }, 'member-openid', { _id: 'member-1' }, false), true);
   assert.strictEqual(signupService.canCreateSession({ ownerOpenid: 'owner' }, 'guest-openid', null, false), false);
+}
+
+/**
+ * 方法是什么：验证角色微信号的私有存储和读取。
+ * 方法作用：覆盖公开报名、编辑页预设、更换报名人和取消后的联系方式。
+ * 为什么添加：微信号不能混入公开议程人员对象或显示给下一位报名人。
+ */
+function testPrivateRoleContacts() {
+  const template = agendaUtil.createDefaultTemplate();
+  const oldAgenda = agendaUtil.createAgendaFromFacts({ rolePeople: { timer: { rawName: '原报名人', clubZh: '友会' } } }, template);
+  const oldSlots = signupModel.buildRoleSlots(oldAgenda);
+  const timer = oldSlots.find((slot) => slot.id === 'role:timer');
+  Object.assign(timer, { occupied: true, preset: false, signupId: 'signup-old', signupOpenid: 'old-openid' });
+  const existing = {
+    ownerOpenid: 'owner', agenda: oldAgenda, signupSlots: oldSlots,
+    signups: [{ id: 'signup-old', slotId: 'role:timer', name: '原报名人', wechat: 'wx_old' }], signupVersion: 1
+  };
+  assert.deepStrictEqual(signupService.editorContacts(existing), { 'role:timer': 'wx_old' });
+  assert.strictEqual(signupModel.personFromProfile({ name: '原报名人', club: '友会', wechat: 'wx_old' }).wechat, undefined);
+
+  const editedAgenda = agendaUtil.createAgendaFromFacts({ rolePeople: { timer: { rawName: '新报名人', clubZh: '友会' } } }, template);
+  editedAgenda.signupVersion = 1;
+  editedAgenda.signupSlots = signupModel.buildRoleSlots(editedAgenda);
+  const state = saveAgenda.buildSaveState(existing, editedAgenda, template, {
+    clubId: 1, openid: 'editor', updatedAt: '2026-12-13T00:00:00.000Z', roleContacts: { 'role:timer': 'wx_new' }
+  });
+  assert.strictEqual(state.payload.signups.length, 0);
+  assert.deepStrictEqual(state.payload.roleContacts['role:timer'], { name: '新报名人', wechat: 'wx_new' });
+  assert.strictEqual(JSON.stringify(state.responseAgenda).includes('wx_new'), false);
+  assert.deepStrictEqual(signupService.editorContacts(state.payload), { 'role:timer': 'wx_new' });
+  state.payload.signupSlots.find((slot) => slot.id === 'role:timer').occupied = false;
+  assert.deepStrictEqual(signupService.editorContacts(state.payload), {});
 }
 
 /**
@@ -1177,6 +1213,63 @@ async function testPdfRenderer(agenda) {
 }
 
 /**
+ * 方法是什么：测试资料页随公共文案伸展。
+ * 方法作用：验证长成就的末行被绘制，且后续干事表随内容下移。
+ * 为什么添加：旧版固定高度曾截断成就末行并在短文案下留下空白。
+ */
+async function testPdfPublicContentHeight() {
+  async function renderAndMeasure(achievements, officerCount) {
+    const document = await PDFDocument.create();
+    const font = await pdfRenderer.embedAgendaFont(document);
+    const page = document.addPage([595.28, 841.89]);
+    const drawText = page.drawText.bind(page);
+    const drawRectangle = page.drawRectangle.bind(page);
+    const labels = [];
+    const rectangles = [];
+    page.drawText = (value, options) => {
+      labels.push({ value, y: options.y });
+      return drawText(value, options);
+    };
+    page.drawRectangle = (options) => {
+      rectangles.push(options);
+      return drawRectangle(options);
+    };
+    document.addPage = () => page;
+    const template = agendaUtil.createDefaultTemplate();
+    template.page2.achievements = achievements;
+    template.page2.officers = Array.from({ length: officerCount || 0 }, (_, index) => ({ role: `干事${index + 1}`, name: `会员${index + 1}` }));
+    pdfRenderer.drawClubInfoPage(document, font, template, {});
+    return { labels, frame: rectangles[rectangles.length - 1] };
+  }
+  const shortPage = await renderAndMeasure(['双语俱乐部']);
+  const longItems = Array.from({ length: 12 }, (_, index) => `第${index + 1}项俱乐部成就`);
+  const longPage = await renderAndMeasure(longItems, 7);
+  const drawn = longPage.labels.map((item) => item.value).join('');
+  longItems.forEach((item) => assert.ok(drawn.includes(item), `${item} 应完整绘制`));
+  const officerY = (labels) => labels.find((item) => item.value === '俱乐部干事 Club Officer Team').y;
+  assert.ok(officerY(longPage.labels) < officerY(shortPage.labels), '干事表应随公共文案下移');
+  assert.ok(longPage.frame.y >= 26, '资料页底框应留在页面安全边距内');
+}
+
+/**
+ * 方法是什么：测试使命介绍旧模板升级。
+ * 方法作用：替换旧默认文案，同时保留管理员自行填写的使命介绍。
+ * 为什么添加：数据库已保存的模板不能只靠修改代码默认值更新。
+ */
+function testMissionCopyMigration() {
+  const legacyEn = 'Toastmasters International (TI) is a nonprofit educational organization that operates clubs worldwide for the purpose of helping members improve communication and leadership skills and gain confidence and friendship through participation and practice.';
+  const legacyZh = '国际演讲会的使命是提供积极的互助成长环境，让成员从中有效地训练沟通技巧和领导力技巧，从而增强自信，收获友谊，实现个人成长。';
+  const stored = agendaUtil.createDefaultTemplate();
+  stored.locales.zh.fixedContent.missionEn = legacyEn;
+  stored.locales.zh.fixedContent.missionZh = legacyZh;
+  const normalized = common.agendaModel.normalizeTemplate(stored);
+  assert.strictEqual(normalized.locales.zh.fixedContent.missionZh, '演讲会的使命是提供积极的互助成长环境，让成员从中有效地训练沟通技巧和领导力技巧，从而增强自信，收获友谊，实现个人成长。');
+  assert.ok(normalized.locales.zh.fixedContent.missionEn.startsWith('The mission of Toastmasters'));
+  stored.locales.zh.fixedContent.missionEn = 'Custom club mission';
+  assert.strictEqual(agendaUtil.normalizeTemplate(stored).locales.zh.fixedContent.missionEn, 'Custom club mission');
+}
+
+/**
  * 方法是什么：测试 PDF 议程区域的分隔线绘制规则。
  * 方法作用：确认表头和数据行只保留俱乐部右边界，并在每个大模块上下绘制横线。
  * 为什么添加：导出样式要求移除四个内部竖线及小模块之间的横线。
@@ -1356,6 +1449,8 @@ function testEnglishRoleLabels() {
 function testMembershipRolesAndSearch() {
   assert.strictEqual(membershipRoleMigration.roleForName('super_admin'), 'super_admin');
   assert.strictEqual(membershipRoleMigration.roleForName('admin'), 'admin');
+  assert.strictEqual(membershipRoleMigration.roleForName('meeting_manager'), 'meeting_manager');
+  assert.strictEqual(adminMemberships.buildMemberPayload({ nameZh: '会议经理', role: 'meeting_manager' }).role, 'meeting_manager');
   assert.strictEqual(membershipRoleMigration.roleForName('unknown'), 'member');
   assert.strictEqual(adminMemberships.buildMemberPayload({ nameZh: '新会员' }).role, 'member');
   assert.throws(() => adminMemberships.buildMemberPayload({ nameZh: '错误角色', role: 'owner' }), /会员角色无效/);
@@ -1622,11 +1717,13 @@ async function main() {
   testAgendaPersonDefaultsAndOfficerSync();
   testSignupRoleSlots();
   testSignupProfiles();
+  testPrivateRoleContacts();
   testSignupDisplayFields();
   testSignupFeeUsesTemplateContent();
   testSignupAggregationKeys();
   testAgendaPreviewValidation();
   testTemplateAndLegacyUpgrade();
+  testMissionCopyMigration();
   testLocalizedTemplateAndAnchors();
   testDynamicAgendaModules();
   testEnglishAgendaCompatibility();
@@ -1651,6 +1748,7 @@ async function main() {
   await testExportRecordCollectionInitialization();
   await testRetireMember();
   await testPdfRenderer(agenda);
+  await testPdfPublicContentHeight();
   await testPdfOverflow();
   await testPdfPreviewFileHandling();
   await testEditorSaveAndPreviewWorkflow();

@@ -210,7 +210,7 @@ async function getUserRoles(openid) {
   return membership ? [normalizeMembershipRole(membership.role)] : [];
 }
 
-const MEMBERSHIP_ROLES = ['super_admin', 'admin', 'member'];
+const MEMBERSHIP_ROLES = ['super_admin', 'admin', 'meeting_manager', 'member'];
 
 /**
  * 方法是什么：规范化会员角色。
@@ -240,7 +240,7 @@ async function getMembershipByOpenid(openid) {
 function membershipIdentity(membership) {
   if (!membership) return { role: 'guest', roleLabel: '宾客', name: '', membership: null };
   const role = normalizeMembershipRole(membership.role);
-  const labels = { super_admin: '超管', admin: '管理员', member: '会员' };
+  const labels = { super_admin: '超管', admin: '管理员', meeting_manager: '会议经理', member: '会员' };
   return {
     role,
     roleLabel: labels[role],
@@ -289,6 +289,27 @@ async function requireAdmin(openid) {
 }
 
 /**
+ * 方法是什么：判断会员是否有会议编辑权限。
+ * 方法作用：只允许超管、管理员和会议经理编辑议程及管理报名。
+ * 为什么添加：会议经理不能继承会员、路径和模板管理权限。
+ */
+async function isMeetingEditor(openid) {
+  const membership = await getMembershipByOpenid(openid);
+  return Boolean(membership && ['super_admin', 'admin', 'meeting_manager'].includes(normalizeMembershipRole(membership.role)));
+}
+
+/**
+ * 方法是什么：强制校验会议编辑权限。
+ * 方法作用：阻止普通会员或宾客执行议程及报名管理操作。
+ * 为什么添加：前端入口隐藏不能代替云函数鉴权。
+ */
+async function requireMeetingEditor(openid) {
+  if (!(await isMeetingEditor(openid))) {
+    throw Object.assign(new Error('仅会议编辑者可以执行该操作'), { code: 'FORBIDDEN' });
+  }
+}
+
+/**
  * 方法是什么：判断指定 openid 是否是超管。
  * 方法作用：检查用户绑定会员记录的角色是否为 super_admin。
  * 为什么添加：模板编辑等高危操作只开放给超管，需要独立于管理员的判断入口。
@@ -321,6 +342,7 @@ async function ensureDefaultRoles() {
   const defaults = [
     { code: 'super_admin', name: '超管', description: '可维护全部系统数据和议程' },
     { code: 'admin', name: '管理员', description: '可维护全部系统数据和议程' },
+    { code: 'meeting_manager', name: '会议经理', description: '可编辑接龙及管理报名页' },
     { code: 'member', name: '会员', description: '可使用会议和报名功能' },
     { code: 'guest', name: '宾客', description: '未绑定会员身份的用户' }
   ];
@@ -549,6 +571,8 @@ const commonExports = {
   hasAdmin,
   isAdmin,
   requireAdmin,
+  isMeetingEditor,
+  requireMeetingEditor,
   isSuperAdmin,
   requireSuperAdmin,
   ensureDefaultRoles,

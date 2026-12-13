@@ -140,8 +140,34 @@ function profileFromEvent(event, member) {
   }
   const name = String(event.name || '').trim();
   const club = String(event.club || '').trim();
+  const wechat = String(event.wechat || '').trim();
   if (!name || kind === 'club' && !club) throw Object.assign(new Error(kind === 'club' ? '请填写姓名和俱乐部' : '请填写姓名'), { code: 'INVALID_PROFILE' });
-  return { personType: kind, memberId: '', name, club: kind === 'club' ? club : '宾客', clubEn: kind === 'club' ? club : 'Guest' };
+  if (wechat.length > 80) throw Object.assign(new Error('微信号不能超过80个字符'), { code: 'INVALID_PROFILE' });
+  return { personType: kind, memberId: '', name, club: kind === 'club' ? club : '宾客', clubEn: kind === 'club' ? club : 'Guest', wechat };
+}
+
+/**
+ * 方法是什么：按角色槽位汇总私有微信号。
+ * 方法作用：合并公开报名记录与编辑页预设人员的联系方式。
+ * 为什么添加：编辑接龙需要只读查看微信号而公开响应不能携带该字段。
+ */
+function editorContacts(record) {
+  const slots = record.signupSlots || [];
+  const signups = getMeetingSignups(record);
+  const presetContacts = record.roleContacts || {};
+  const contacts = {};
+  slots.forEach((slot) => {
+    if (!slot.occupied) return;
+    const signup = signups.find((item) => item.slotId === slot.id && item.id === slot.signupId);
+    if (signup && signup.wechat) {
+      contacts[slot.id] = signup.wechat;
+      return;
+    }
+    const preset = presetContacts[slot.id];
+    const name = slot.person && (slot.person.rawName || slot.person.displayNameZh || '');
+    if (slot.preset && preset && preset.name === name && preset.wechat) contacts[slot.id] = preset.wechat;
+  });
+  return contacts;
 }
 
 /**
@@ -175,7 +201,7 @@ async function response(db, record, openid) {
   const signupBySlot = new Map(list.filter((item) => item.slotId).map((item) => [item.slotId, item]));
   const currentSlots = common.signup.mergeSlots(record.signupSlots, agenda);
   const language = agenda.meetingInfo && agenda.meetingInfo.language === 'en' ? 'en' : 'zh';
-  const isAdmin = await common.isAdmin(openid);
+  const isAdmin = await common.isMeetingEditor(openid);
   const people = new Map();
   list.forEach((item) => {
     const key = common.signup.signupPersonKey(item);
@@ -265,7 +291,7 @@ async function response(db, record, openid) {
 async function createSession(db, openid) {
   const record = await getCurrentAgenda(db);
   const membership = await common.getMembershipByOpenid(openid);
-  if (!canCreateSession(record, openid, membership, await common.isAdmin(openid))) throw Object.assign(new Error('无权创建报名页'), { code: 'FORBIDDEN' });
+  if (!canCreateSession(record, openid, membership, await common.isMeetingEditor(openid))) throw Object.assign(new Error('无权创建报名页'), { code: 'FORBIDDEN' });
   const slots = common.signup.mergeSlots(record.signupSlots, record.agenda);
   const slotIds = new Set(slots.map((slot) => slot.id));
   const signups = getMeetingSignups(record).filter((item) => !item.slotId || slotIds.has(item.slotId));
@@ -309,9 +335,11 @@ async function signup(db, openid, event) {
     slot.signupId = signupItem.id;
     slot.signupOpenid = openid;
     slot.person = common.signup.personFromProfile(profile);
+    const roleContacts = Object.assign({}, latest.roleContacts || {});
+    delete roleContacts[slot.id];
     const agenda = common.agendaModel.normalizeAgenda(common.signup.writeSlotPerson(latest.agenda, slot, profile), template);
     const signupVersion = Number(latest.signupVersion || 0) + 1;
-    await agendaRef.update({ data: { agenda, signupSlots: latest.signupSlots, signups, signupVersion, updatedAt: now } });
+    await agendaRef.update({ data: { agenda, signupSlots: latest.signupSlots, signups, roleContacts, signupVersion, updatedAt: now } });
     return { agenda, signupSlots: latest.signupSlots, signups, signupVersion };
   });
   return response(db, Object.assign({}, record, transactionResult), openid);
@@ -324,7 +352,7 @@ async function signup(db, openid, event) {
  */
 async function cancel(db, openid, event) {
   const record = await getCurrentAgenda(db);
-  const manage = record.ownerOpenid === openid || await common.isAdmin(openid);
+  const manage = record.ownerOpenid === openid || await common.isMeetingEditor(openid);
   const template = await common.getAgendaTemplate();
   const now = new Date().toISOString();
   const transactionResult = await db.runTransaction(async (transaction) => {
@@ -342,7 +370,9 @@ async function cancel(db, openid, event) {
     }
     const remainingSignups = signups.filter((signupItem) => signupItem.id !== event.signupId && (!slotId || signupItem.slotId !== slotId));
     let agenda = latest.agenda;
+    const roleContacts = Object.assign({}, latest.roleContacts || {});
     if (slot) {
+      delete roleContacts[slot.id];
       slot.occupied = false;
       slot.preset = false;
       slot.person = null;
@@ -351,7 +381,7 @@ async function cancel(db, openid, event) {
       agenda = common.agendaModel.normalizeAgenda(common.signup.writeSlotPerson(agenda, slot, null), template);
     }
     const signupVersion = Number(latest.signupVersion || 0) + 1;
-    await agendaRef.update({ data: { agenda, signupSlots: latest.signupSlots || [], signups: remainingSignups, signupVersion, updatedAt: now } });
+    await agendaRef.update({ data: { agenda, signupSlots: latest.signupSlots || [], signups: remainingSignups, roleContacts, signupVersion, updatedAt: now } });
     return { agenda, signupSlots: latest.signupSlots || [], signups: remainingSignups, signupVersion };
   });
   return response(db, Object.assign({}, record, transactionResult), openid);
@@ -364,7 +394,7 @@ async function cancel(db, openid, event) {
  */
 async function cancelSlot(db, openid, event) {
   const record = await getCurrentAgenda(db);
-  if (record.ownerOpenid !== openid && !(await common.isAdmin(openid))) throw Object.assign(new Error('无权取消该角色'), { code: 'FORBIDDEN' });
+  if (record.ownerOpenid !== openid && !(await common.isMeetingEditor(openid))) throw Object.assign(new Error('无权取消该角色'), { code: 'FORBIDDEN' });
   const template = await common.getAgendaTemplate();
   const now = new Date().toISOString();
   const transactionResult = await db.runTransaction(async (transaction) => {
@@ -375,6 +405,8 @@ async function cancelSlot(db, openid, event) {
     const signups = getMeetingSignups(latest);
     if (!slot) return { agenda: latest.agenda, signupSlots: latest.signupSlots || [], signups, signupVersion: Number(latest.signupVersion || 0) };
     const remainingSignups = signups.filter((item) => item.id !== slot.signupId && item.slotId !== slot.id);
+    const roleContacts = Object.assign({}, latest.roleContacts || {});
+    delete roleContacts[slot.id];
     slot.occupied = false;
     slot.preset = false;
     slot.person = null;
@@ -382,7 +414,7 @@ async function cancelSlot(db, openid, event) {
     delete slot.signupOpenid;
     const agenda = common.agendaModel.normalizeAgenda(common.signup.writeSlotPerson(latest.agenda, slot, null), template);
     const signupVersion = Number(latest.signupVersion || 0) + 1;
-    await agendaRef.update({ data: { agenda, signupSlots: latest.signupSlots || [], signups: remainingSignups, signupVersion, updatedAt: now } });
+    await agendaRef.update({ data: { agenda, signupSlots: latest.signupSlots || [], signups: remainingSignups, roleContacts, signupVersion, updatedAt: now } });
     return { agenda, signupSlots: latest.signupSlots || [], signups: remainingSignups, signupVersion };
   });
   return response(db, Object.assign({}, record, transactionResult), openid);
@@ -394,13 +426,13 @@ async function cancelSlot(db, openid, event) {
  * 为什么添加：管理员需要可控地开始下一场会议。
  */
 async function reset(db, openid) {
-  await common.requireAdmin(openid);
+  await common.requireMeetingEditor(openid);
   const record = await getCurrentAgenda(db, { allowEmpty: true });
   const agendaId = CURRENT_AGENDA_ID;
   const agenda = common.agendaModel.createAgendaFromFacts({}, await common.getAgendaTemplate());
   const info = agenda.meetingInfo || {};
   const meetingSummary = { meetingNo: info.meetingNo || '', date: info.date || '', startTime: info.startTime || '', endTime: info.endTime || '' };
-  await common.getCollection('agendas').doc(agendaId).update({ data: { agenda, meetingSummary, expiresAt: db.command.remove(), signupPublicId: CURRENT_AGENDA_ID, signupSlots: [], signups: [], signupVersion: Number(record.signupVersion || 0) + 1, updatedAt: new Date().toISOString() } });
+  await common.getCollection('agendas').doc(agendaId).update({ data: { agenda, meetingSummary, expiresAt: db.command.remove(), signupPublicId: CURRENT_AGENDA_ID, signupSlots: [], signups: [], roleContacts: {}, signupVersion: Number(record.signupVersion || 0) + 1, updatedAt: new Date().toISOString() } });
   return { agenda: Object.assign({}, agenda, { _id: agendaId, signupPublicId: CURRENT_AGENDA_ID, signupSlots: [] }) };
 }
 
@@ -416,6 +448,11 @@ async function main(event) {
     const db = common.getDb(); const openid = common.getOpenid(); const action = event.action;
     if (action === 'create') return common.ok(await createSession(db, openid));
     if (action === 'get') return common.ok(await response(db, await getCurrentAgenda(db), openid));
+    if (action === 'getEditorContacts') {
+      await common.assertClubAccess(event);
+      await common.requireMeetingEditor(openid);
+      return common.ok({ contacts: editorContacts(await getCurrentAgenda(db, { allowEmpty: true })) });
+    }
     if (action === 'signup') return common.ok(await signup(db, openid, event));
     if (action === 'cancel') return common.ok(await cancel(db, openid, event));
     if (action === 'cancelSlot') return common.ok(await cancelSlot(db, openid, event));
@@ -424,5 +461,5 @@ async function main(event) {
   } catch (error) { return common.handleError(error); }
 }
 
-module.exports = { profileFromEvent, canCreateSession, getCurrentAgenda, response, resolveSignupFee, resolveWeekdayLabel, createSignupId, normalizeSignups, getMeetingSignups, buildSignupRecord, main };
+module.exports = { profileFromEvent, editorContacts, canCreateSession, getCurrentAgenda, response, resolveSignupFee, resolveWeekdayLabel, createSignupId, normalizeSignups, getMeetingSignups, buildSignupRecord, main };
 exports.main = main;

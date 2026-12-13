@@ -147,6 +147,11 @@ App({
     return role === 'super_admin' || role === 'admin';
   },
 
+  isMeetingEditor() {
+    const role = this.globalData.identity && this.globalData.identity.role;
+    return role === 'super_admin' || role === 'admin' || role === 'meeting_manager';
+  },
+
   /**
    * 方法是什么：判断当前用户是否为超管。
    * 方法作用：检查全局身份角色是否为 `super_admin`。
@@ -164,7 +169,7 @@ App({
    */
   isClubMember() {
     const role = this.globalData.identity && this.globalData.identity.role;
-    return role === 'super_admin' || role === 'admin' || role === 'member';
+    return role === 'super_admin' || role === 'admin' || role === 'meeting_manager' || role === 'member';
   },
 
   setClub(club) {

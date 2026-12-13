@@ -29,7 +29,9 @@ async function callCloud(name, data) {
   }
   if (!res.result || !res.result.ok) {
     const message = res.result && res.result.error ? res.result.error.message : '云函数调用失败';
-    throw new Error(`${name}：${message}`);
+    const error = new Error(`${name}：${message}`);
+    error.code = res.result && res.result.error && res.result.error.code;
+    throw error;
   }
   return res.result.data;
 }

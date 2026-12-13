@@ -17,22 +17,31 @@
   color: #004165;
   font-weight: 700;
   min-width: 0;
-  overflow-wrap: anywhere;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .member-heading {
   display: flex;
-  align-items: baseline;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 20rpx;
   margin-bottom: 8rpx;
 }
 
+.member-tags { display: flex; align-items: center; flex-direction: row; justify-content: flex-end; gap: 8rpx; flex-shrink: 0; max-width: 60%; white-space: nowrap; }
+.education-progress { flex-shrink: 0; padding: 2rpx 10rpx; border-radius: 8rpx; background: #e8f2f7; color: #004165; font-size: 22rpx; line-height: 32rpx; white-space: nowrap; }
+
 .officer-title {
-  flex-shrink: 0;
+  min-width: 0;
+  overflow: hidden;
   color: #772432;
   font-size: 24rpx;
   text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .card-actions {

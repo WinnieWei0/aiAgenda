@@ -31,10 +31,11 @@ Page({
     roleOptions: [
       { code: 'super_admin', label: '超管' },
       { code: 'admin', label: '管理员' },
+      { code: 'meeting_manager', label: '会议经理' },
       { code: 'member', label: '会员' }
     ],
-    roleLabels: ['超管', '管理员', '会员'],
-    roleIndex: 2,
+    roleLabels: ['超管', '管理员', '会议经理', '会员'],
+    roleIndex: 3,
     statusOptions: [
       { code: 'active', label: '在会' },
       { code: 'history', label: '历史会员' }

@@ -16,7 +16,7 @@
     <view wx:for="{{filteredRecords}}" wx:key="_id" class="record-card">
       <view class="member-heading">
         <text class="record-title">{{item.nameZh || '未命名会员'}} / {{item.nameEn}}</text>
-        <text wx:if="{{item.officerTitleZh || item.officerTitleEn}}" class="officer-title">{{item.officerTitleZh || item.officerTitleEn}}</text>
+        <view class="member-tags"><text wx:if="{{item.officerTitleZh || item.officerTitleEn}}" class="officer-title">{{item.officerTitleZh || item.officerTitleEn}}</text><text wx:if="{{item.educationProgress}}" class="education-progress">{{item.educationProgress}}</text></view>
       </view>
       <view wx:if="{{item.nickName}}" class="muted">{{item.nickName}}</view>
       <view wx:if="{{isAdmin}}" class="button-row card-actions">

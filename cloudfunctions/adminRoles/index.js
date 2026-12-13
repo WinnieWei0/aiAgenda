@@ -11,7 +11,7 @@ async function saveRole(role) {
     error.code = 'EMPTY_ROLE_CODE';
     throw error;
   }
-  if (!['super_admin', 'admin', 'member', 'guest'].includes(role.code)) {
+  if (!['super_admin', 'admin', 'meeting_manager', 'member', 'guest'].includes(role.code)) {
     throw Object.assign(new Error('系统角色编码无效'), { code: 'INVALID_ROLE_CODE' });
   }
   return common.upsertByKey('roles', 'code', role.code, {
@@ -57,7 +57,7 @@ async function main(event) {
     }
     if (action === 'delete') {
       const roleCode = event.code;
-      if (['super_admin', 'admin', 'member', 'guest'].includes(roleCode)) {
+      if (['super_admin', 'admin', 'meeting_manager', 'member', 'guest'].includes(roleCode)) {
         return common.fail('ROLE_LOCKED', '系统角色不可删除');
       }
       const res = await common.getCollection('roles').where({ code: roleCode }).remove();

@@ -256,7 +256,7 @@ async function main(event) {
     if (!agenda) {
       return common.fail('AGENDA_NOT_FOUND', '议程不存在');
     }
-    if (agenda.ownerOpenid !== openid && !(await common.isAdmin(openid))) {
+    if (agenda.ownerOpenid !== openid && !(await common.isMeetingEditor(openid))) {
       return common.fail('FORBIDDEN', '只能导出自己的议程');
     }
     const language = common.agendaModel.normalizeLanguage(agenda.meetingInfo && agenda.meetingInfo.language);

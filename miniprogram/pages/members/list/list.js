@@ -24,7 +24,7 @@ Page({
     filters: defaultFilters(),
     draftFilters: defaultFilters(),
     triLabels: ['全部', '是', '否'], triValues: ['all', 'true', 'false'],
-    roleLabels: ['全部', '超管', '管理员', '会员'], roleValues: ['', 'super_admin', 'admin', 'member'],
+    roleLabels: ['全部', '超管', '管理员', '会议经理', '会员'], roleValues: ['', 'super_admin', 'admin', 'meeting_manager', 'member'],
     statusLabels: ['全部', '在会', '历史会员'], statusValues: ['', 'active', 'history'],
     monthLabels: ['全部月份', '1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月'],
     monthValues: ['', '01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12'],

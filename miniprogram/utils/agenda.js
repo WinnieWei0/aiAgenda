@@ -114,7 +114,7 @@ function createEnglishLocale() {
       venue: 'Meeting venue configured in club template',
       fees: 'Fees configured in club template',
       tabooTopics: '政治、宗教、性、销售\nPolitics, Religion, Sex, Sales',
-      missionEn: 'Toastmasters International is a nonprofit educational organization that helps members improve communication and leadership skills and gain confidence and friendship through participation and practice.',
+      missionEn: 'The mission of Toastmasters is to provide a positive, supportive environment where members can develop communication and leadership skills, build confidence, form friendships, and grow as individuals.',
       missionZh: '',
       values: 'Integrity - Respect - Service - Excellence',
       clubIntro: 'Club introduction and member development information.'
@@ -164,8 +164,8 @@ function createDefaultTemplate() {
       venue: '会议地点由俱乐部模板配置',
       fees: '费用信息由俱乐部模板配置',
       tabooTopics: '政治、宗教、性、销售\nPolitics, Religion, Sex, Sales',
-      missionEn: 'Toastmasters International (TI) is a nonprofit educational organization that operates clubs worldwide for the purpose of helping members improve communication and leadership skills and gain confidence and friendship through participation and practice.',
-      missionZh: '国际演讲会的使命是提供积极的互助成长环境，让成员从中有效地训练沟通技巧和领导力技巧，从而增强自信，收获友谊，实现个人成长。',
+      missionEn: 'The mission of Toastmasters is to provide a positive, supportive environment where members can develop communication and leadership skills, build confidence, form friendships, and grow as individuals.',
+      missionZh: '演讲会的使命是提供积极的互助成长环境，让成员从中有效地训练沟通技巧和领导力技巧，从而增强自信，收获友谊，实现个人成长。',
       values: '诚信-尊重-服务-追求卓越',
       clubIntro: '俱乐部介绍和会员成长信息。'
     },
@@ -290,6 +290,17 @@ function normalizeTemplate(templateValue) {
       page2: Object.assign({}, defaults.locales.en.page2, source.locales && source.locales.en && source.locales.en.page2 || {})
     }
   };
+  const previousMissionEn = [
+    'Toastmasters International is a nonprofit educational organization that helps members improve communication and leadership skills and gain confidence and friendship through participation and practice.',
+    'Toastmasters International (TI) is a nonprofit educational organization that operates clubs worldwide for the purpose of helping members improve communication and leadership skills and gain confidence and friendship through participation and practice.'
+  ];
+  ['zh', 'en'].forEach((locale) => {
+    const fixed = template.locales[locale].fixedContent;
+    if (previousMissionEn.includes(fixed.missionEn)) fixed.missionEn = defaults.fixedContent.missionEn;
+    if (fixed.missionZh === '国际演讲会的使命是提供积极的互助成长环境，让成员从中有效地训练沟通技巧和领导力技巧，从而增强自信，收获友谊，实现个人成长。') {
+      fixed.missionZh = defaults.fixedContent.missionZh;
+    }
+  });
   ['venue', 'fees'].forEach((field) => { template.locales.en.fixedContent[field] = template.locales.zh.fixedContent[field]; });
   syncOfficerContacts(template);
   return template;

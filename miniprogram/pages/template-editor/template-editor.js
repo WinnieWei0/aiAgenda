@@ -2,6 +2,22 @@ const app = getApp();
 const cloud = require('../../utils/cloud');
 const agendaUtil = require('../../utils/agenda');
 
+/**
+ * 方法是什么：估算模板多行输入框的内容高度。
+ * 方法作用：按现有换行与中英文字符宽度给出初始高度。
+ * 为什么添加：原生 textarea 的默认高度大于短文案所需空间。
+ */
+function textareaHeight(value) {
+  const text = String(value || '');
+  const width = wx.getSystemInfoSync().windowWidth || 375;
+  const unitsPerLine = Math.max(24, Math.floor((width - 72) / 8));
+  const lines = text.split(/\r?\n/).reduce((count, line) => {
+    const units = Array.from(line).reduce((sum, char) => sum + (/[^\x00-\xff]/.test(char) ? 2 : 1), 0);
+    return count + Math.max(1, Math.ceil(units / unitsPerLine));
+  }, 0);
+  return Math.max(82, lines * 44 + 32);
+}
+
 Page({
   data: {
     loading: true,
@@ -9,6 +25,9 @@ Page({
     memberOptions: [],
     memberLabels: [],
     officerMemberIndexes: [],
+    textFields: { achievements: '' },
+    textareaHeights: {},
+    logoPreviewSrc: '',
     template: agendaUtil.createDefaultTemplate()
   },
 
@@ -34,17 +53,32 @@ Page({
         member
       }));
       const template = agendaUtil.normalizeTemplate(templateData.template);
+      const achievements = template.locales.zh.page2.achievements || [];
+      template.locales.zh.page2.achievements = achievements.map((line) =>
+        String(line).replace(/2024\s*史麦德利殊荣奖/g, '2024、2025斯梅德利殊荣奖')
+      );
       const officerMemberIndexes = (template.locales.zh.page2.officers || []).map((officer) => memberOptions.findIndex((option) => {
         const member = option.member;
         return member._id === officer.memberId || [member.nameZh, member.nameEn, member.nickName].filter(Boolean).some((name) => String(officer.name || '').includes(name));
       }));
+      const textFields = this.buildTextFields(template);
+      const fixed = template.locales.zh.fixedContent;
+      const textareaHeights = {};
+      ['charter', 'meetingTime', 'venue', 'fees', 'tabooTopics', 'missionEn', 'missionZh'].forEach((field) => {
+        textareaHeights[field] = textareaHeight(fixed[field]);
+      });
+      textareaHeights.attendanceFee = textareaHeight(template.attendanceFee);
+      textareaHeights.achievements = textareaHeight(textFields.achievements);
       this.setData({
         template,
+        textFields,
+        textareaHeights,
         memberOptions,
         memberLabels: memberOptions.map((option) => option.label || '未命名会员'),
         officerMemberIndexes,
         loading: false
       });
+      this.loadLogoPreview(template.assets.logo);
       if (!memberOptions.length) {
         wx.showToast({ title: '会员列表为空，请先维护会员数据', icon: 'none' });
       }
@@ -77,16 +111,15 @@ Page({
    * 为什么添加：大量文本输入可以共用安全的嵌套对象更新逻辑。
    */
   handleTemplateInput(event) {
-    const template = agendaUtil.cloneJson(this.data.template);
     const group = event.currentTarget.dataset.group;
     const field = event.currentTarget.dataset.field;
-    if (group !== 'fixedContent' || !['venue', 'fees'].includes(field)) {
+    if (group !== 'fixedContent' || !['clubTitle', 'charter', 'meetingTime', 'venue', 'fees', 'tabooTopics', 'missionEn', 'missionZh'].includes(field)) {
       return;
     }
-    const locale = template.locales.zh;
-    locale[group] = locale[group] || {};
-    locale[group][field] = event.detail.value;
-    this.setData({ template });
+    this.setData({
+      [`template.locales.zh.${group}.${field}`]: event.detail.value,
+      [`textareaHeights.${field}`]: Math.max(this.data.textareaHeights[field] || 82, textareaHeight(event.detail.value))
+    });
   },
 
   /**
@@ -95,9 +128,10 @@ Page({
    * 为什么添加：报名页费用不能复用入会费用说明。
    */
   handleAttendanceFeeInput(event) {
-    const template = agendaUtil.cloneJson(this.data.template);
-    template.attendanceFee = event.detail.value;
-    this.setData({ template });
+    this.setData({
+      'template.attendanceFee': event.detail.value,
+      'textareaHeights.attendanceFee': Math.max(this.data.textareaHeights.attendanceFee || 82, textareaHeight(event.detail.value))
+    });
   },
 
   /**
@@ -120,20 +154,62 @@ Page({
    */
   handleTextListInput(event) {
     const key = event.currentTarget.dataset.key;
-    const textFields = Object.assign({}, this.data.textFields, { [key]: event.detail.value });
-    const template = agendaUtil.cloneJson(this.data.template);
     const lines = event.detail.value.split(/\r?\n/).map((item) => item.trim()).filter(Boolean);
+    let path;
+    let value;
     if (key === 'winners') {
-      template.locales.zh.sidebar.winners = lines.map((line) => {
+      path = 'template.locales.zh.sidebar.winners';
+      value = lines.map((line) => {
         const parts = line.split('|');
         return { label: parts[0] || '', value: parts.slice(1).join('|') || '' };
       });
     } else if (key === 'timerRules') {
-      template.locales.zh.timerRules = lines.map((line) => line.split('|'));
+      path = 'template.locales.zh.timerRules';
+      value = lines.map((line) => line.split('|'));
     } else {
-      template.locales.zh.page2[key] = lines;
+      path = `template.locales.zh.page2.${key}`;
+      value = lines;
     }
-    this.setData({ textFields, template });
+    this.setData({
+      [`textFields.${key}`]: event.detail.value,
+      [path]: value,
+      [`textareaHeights.${key}`]: Math.max(this.data.textareaHeights[key] || 82, textareaHeight(event.detail.value))
+    });
+  },
+
+  /**
+   * 方法是什么：记录文本框拖动开始的位置。
+   * 方法作用：保存手指纵坐标和当前文本框高度。
+   * 为什么添加：模板输入框需要允许用户手动增加可见编辑区域。
+   */
+  startTextareaResize(event) {
+    const field = event.currentTarget.dataset.field;
+    const touch = event.touches && event.touches[0];
+    if (!field || !touch) return;
+    this.textareaResize = { field, startY: touch.pageY, height: this.data.textareaHeights[field] || 82 };
+  },
+
+  /**
+   * 方法是什么：按手指移动距离调整文本框高度。
+   * 方法作用：将屏幕像素转换为小程序 rpx 并更新当前输入框。
+   * 为什么添加：多行文案需要可按需扩大的编辑空间。
+   */
+  moveTextareaResize(event) {
+    const resize = this.textareaResize;
+    const touch = event.touches && event.touches[0];
+    if (!resize || !touch) return;
+    const width = wx.getSystemInfoSync().windowWidth || 375;
+    const height = Math.max(82, Math.round(resize.height + (touch.pageY - resize.startY) * 750 / width));
+    this.setData({ [`textareaHeights.${resize.field}`]: height });
+  },
+
+  /**
+   * 方法是什么：结束文本框高度拖动。
+   * 方法作用：清除本次拖动的手指位置。
+   * 为什么添加：下次拖动应以新的文本框高度为起点。
+   */
+  endTextareaResize() {
+    this.textareaResize = null;
   },
 
   /**
@@ -210,7 +286,7 @@ Page({
   async replaceAsset(event) {
     try {
       const field = event.currentTarget.dataset.field;
-      if (!['officialQr', 'membershipQr'].includes(field)) {
+      if (!['logo', 'officialQr', 'membershipQr'].includes(field)) {
         return;
       }
       const media = await wx.chooseMedia({ count: 1, mediaType: ['image'], sourceType: ['album', 'camera'] });
@@ -223,10 +299,32 @@ Page({
       const template = agendaUtil.cloneJson(this.data.template);
       template.assets[field] = upload.fileID;
       this.setData({ template });
+      if (field === 'logo') this.loadLogoPreview(upload.fileID);
     } catch (error) {
       if (!String(error && error.errMsg || '').includes('cancel')) {
         cloud.showError(error);
       }
+    }
+  },
+
+  /**
+   * 方法是什么：读取模板 Logo 的可预览地址。
+   * 方法作用：把云存储文件标识转换为小程序图片可用的临时地址。
+   * 为什么添加：重新打开模板编辑器时必须能预览已上传的 Logo。
+   */
+  async loadLogoPreview(source) {
+    if (!String(source || '').startsWith('cloud://')) {
+      this.setData({ logoPreviewSrc: source || '' });
+      return;
+    }
+    try {
+      const result = await wx.cloud.getTempFileURL({ fileList: [source] });
+      const file = result.fileList && result.fileList[0];
+      if (file && file.tempFileURL && this.data.template.assets.logo === source) {
+        this.setData({ logoPreviewSrc: file.tempFileURL });
+      }
+    } catch (error) {
+      cloud.showError(error);
     }
   },
 
@@ -241,7 +339,7 @@ Page({
     try {
       const data = await cloud.callCloud('agendaTemplate', { action: 'save', template: this.data.template });
       const template = agendaUtil.normalizeTemplate(data.template);
-      this.setData({ template });
+      this.setData({ template, textFields: this.buildTextFields(template) });
       cloud.showSuccess('模板已保存');
       return true;
     } catch (error) {

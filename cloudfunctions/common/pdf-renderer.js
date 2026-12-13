@@ -188,6 +188,16 @@ function drawCell(page, font, x, y, width, height, text, options) {
 }
 
 /**
+ * 方法是什么：计算第二页文字单元格所需高度。
+ * 方法作用：用与绘制一致的字体和列宽计算换行，并为上下留出少量内边距。
+ * 为什么添加：固定行高会截断双语成就，且短文案下方留下多余空白。
+ */
+function measurePage2CellHeight(font, width, text, fontSize, lineHeight) {
+  const lines = wrapText(text, font, fontSize, width - 5).length;
+  return Math.ceil(fontSize + (lines - 1) * lineHeight + 6);
+}
+
+/**
  * 方法是什么：绘制带圆角的模板信息卡。
  * 方法作用：恢复原议程表页眉四张蓝色信息卡的柔和轮廓。
  * 为什么添加：方角卡片会让页眉显得像普通报表，偏离原模板的视觉特征。
@@ -830,14 +840,12 @@ function drawClubInfoPage(pdfDoc, font, template, images) {
   const rightX = leftX + leftW;
   const rightW = PAGE.width - PAGE.margin - rightX;
   const top = 120;
-  const bodyBottom = 704;
   drawPage2Cell(leftX, top, leftW, 16, template.page2.updatesTitle, { fill: '#c9fbff', align: 'center', fontSize: 8.5 });
   drawPage2Cell(rightX, top, rightW, 16, template.page2.educationTitle, { fill: '#c9fbff', align: 'center', fontSize: 8.5 });
   drawPage2Cell(leftX, top + 16, leftW, 34, '', {});
   drawPage2Cell(leftX, top + 50, leftW, 16, template.page2.notesTitle, { fill: '#c9fbff', align: 'center', fontSize: 8.5 });
   page.drawLine({ start: { x: rightX, y: topY(top, 0) }, end: { x: rightX, y: topY(top + 16, 0) }, thickness: 0.45, color: BORDER });
   page.drawLine({ start: { x: leftX, y: topY(top + 50, 0) }, end: { x: rightX, y: topY(top + 50, 0) }, thickness: 0.45, color: BORDER });
-  page.drawLine({ start: { x: leftX, y: topY(bodyBottom, 0) }, end: { x: leftX, y: topY(top + 66, 0) }, thickness: 0.45, color: BORDER });
   drawPage2Cell(rightX, top + 16, rightW, 14, language === 'en' ? 'Education Path' : '教育路径', { fill: '#d1d5db', align: 'center', fontSize: 7.4 });
   const educationY = top + 30;
   drawText(page, font, (template.page2.pathways || []).map((item, index) => `${index + 1}. ${item}`).join('\n'), rightX + 8, educationY + 7, { width: 135, height: 70, fontSize: 8, lineHeight: 10.2 });
@@ -850,16 +858,24 @@ function drawClubInfoPage(pdfDoc, font, template, images) {
   drawPage2Cell(rightX, y, half, 13, language === 'en' ? 'Bilingual Achievements' : '双语成就', { fill: '#d1d5db', align: 'center', fontSize: 7.4 });
   drawPage2Cell(rightX + half, y, half, 13, language === 'en' ? 'Meeting Procedure' : '会议流程', { fill: '#d1d5db', align: 'center', fontSize: 7.4 });
   y += 13;
-  const achievementsHeight = 72;
-  const benefitsHeight = 105;
-  drawPage2Cell(rightX, y, half, achievementsHeight, (template.page2.achievements || []).join('\n'), { align: 'center', fontSize: 7.4, lineHeight: 9.8, verticalAlign: 'middle' });
-  drawPage2Cell(rightX + half, y, half, achievementsHeight, (template.page2.meetingFlow || []).join('\n'), { align: 'center', fontSize: 7.4, lineHeight: 10.2, verticalAlign: 'middle' });
+  const achievements = (template.page2.achievements || []).join('\n');
+  const meetingFlow = (template.page2.meetingFlow || []).join('\n');
+  const achievementsHeight = Math.max(20,
+    measurePage2CellHeight(font, half, achievements, 7.4, 9.8),
+    measurePage2CellHeight(font, half, meetingFlow, 7.4, 10.2));
+  drawPage2Cell(rightX, y, half, achievementsHeight, achievements, { align: 'center', fontSize: 7.4, lineHeight: 9.8, verticalAlign: 'middle' });
+  drawPage2Cell(rightX + half, y, half, achievementsHeight, meetingFlow, { align: 'center', fontSize: 7.4, lineHeight: 10.2, verticalAlign: 'middle' });
   y += achievementsHeight;
   drawPage2Cell(rightX, y, half, 13, language === 'en' ? 'What can Iachieve in Toastmasters?' : '我们在头马可以收获什么？', { fill: '#d1d5db', align: 'center', fontSize: 7.1 });
   drawPage2Cell(rightX + half, y, half, 13, language === 'en' ? 'How to Join Us' : '如何加入我们', { fill: '#d1d5db', align: 'center', fontSize: 7.1 });
   y += 13;
-  drawPage2Cell(rightX, y, half, benefitsHeight, (template.page2.benefits || []).join('\n'), { align: 'center', fontSize: 7.2, lineHeight: 10.3, verticalAlign: 'middle' });
-  drawPage2Cell(rightX + half, y, half, benefitsHeight, template.page2.joining, { fontSize: 6.9, lineHeight: 9.3, verticalAlign: 'middle' });
+  const benefits = (template.page2.benefits || []).join('\n');
+  const joining = template.page2.joining || '';
+  const benefitsHeight = Math.max(20,
+    measurePage2CellHeight(font, half, benefits, 7.2, 10.3),
+    measurePage2CellHeight(font, half, joining, 6.9, 9.3));
+  drawPage2Cell(rightX, y, half, benefitsHeight, benefits, { align: 'center', fontSize: 7.2, lineHeight: 10.3, verticalAlign: 'middle' });
+  drawPage2Cell(rightX + half, y, half, benefitsHeight, joining, { fontSize: 6.9, lineHeight: 9.3, verticalAlign: 'middle' });
   y += benefitsHeight;
   const officerTop = y;
   drawPage2Cell(rightX, y, rightW, 14, '俱乐部干事 Club Officer Team', { fill: '#9bdcf6', align: 'center', fontSize: 7.5, bold: true });
@@ -885,12 +901,14 @@ function drawClubInfoPage(pdfDoc, font, template, images) {
   const officerBottom = y;
   page.drawRectangle({ x: rightX, y: topY(officerTop, officerBottom - officerTop), width: rightW, height: officerBottom - officerTop, borderColor: BORDER, borderWidth: 0.6 });
   page.drawLine({ start: { x: rightX, y: topY(officerHeaderBottom, 0) }, end: { x: rightX + rightW, y: topY(officerHeaderBottom, 0) }, thickness: 0.45, color: BORDER });
-  const resourcesTop = 724;
+  const resourcesTop = Math.max(724, officerBottom + 12);
+  page.drawLine({ start: { x: leftX, y: topY(resourcesTop - 20, 0) }, end: { x: leftX, y: topY(top + 66, 0) }, thickness: 0.45, color: BORDER });
   page.drawLine({ start: { x: PAGE.margin, y: topY(resourcesTop, 0) }, end: { x: PAGE.width - PAGE.margin, y: topY(resourcesTop, 0) }, thickness: 0.6, color: BORDER });
   drawText(page, font, template.page2.resources, PAGE.margin + 10, resourcesTop + 7, { width: PAGE.width - PAGE.margin * 2 - 20, height: 10, fontSize: 6.9, align: 'center', verticalAlign: 'middle' });
   drawText(page, font, 'Recommended Resources: Toastmasters International - http://www.toastmasters.org', PAGE.margin + 10, resourcesTop + 20, { width: PAGE.width - PAGE.margin * 2 - 20, height: 10, fontSize: 6.7, align: 'center', verticalAlign: 'middle' });
   page.drawLine({ start: { x: rightX, y: topY(resourcesTop, 0) }, end: { x: rightX, y: topY(top + 16, 0) }, thickness: 0.45, color: BORDER });
-  page.drawRectangle({ x: PAGE.margin, y: topY(top, 640), width: PAGE.width - PAGE.margin * 2, height: 640, borderColor: BORDER, borderWidth: 0.6 });
+  const frameHeight = resourcesTop + 36 - top;
+  page.drawRectangle({ x: PAGE.margin, y: topY(top, frameHeight), width: PAGE.width - PAGE.margin * 2, height: frameHeight, borderColor: BORDER, borderWidth: 0.6 });
 }
 
 /**
@@ -938,5 +956,6 @@ module.exports = {
   calculateAgendaPageLayout,
   drawAgendaPages,
   drawClubInfoPage,
+  measurePage2CellHeight,
   renderAgendaPdf
 };
